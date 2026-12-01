@@ -77,6 +77,8 @@ final class LiveStatus: ObservableObject {
     @Published var restoreProblems: [String] = []
     private var timer: Timer?
     private var ticks = 0
+    /// How many exist: the self-test checks that closing Settings frees them all (and stops their timers).
+    private(set) static var alive = 0
 
     struct TerminalRow: Identifiable, Equatable {
         let id: String
@@ -86,13 +88,22 @@ final class LiveStatus: ObservableObject {
     }
 
     init() {
+        LiveStatus.alive += 1
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.refresh() }
     }
-    deinit { timer?.invalidate() }
+    deinit {
+        timer?.invalidate()
+        LiveStatus.alive -= 1
+    }
+
+    /// Publish only a change: every assignment to a @Published value redraws the pane, even an equal one.
+    private func set<T: Equatable>(_ key: ReferenceWritableKeyPath<LiveStatus, T>, _ value: T) {
+        if self[keyPath: key] != value { self[keyPath: key] = value }
+    }
 
     func refresh() {
-        hooks = HooksInstaller.status()
+        set(\.hooks, HooksInstaller.status())
         // Adapter health runs tools (cmux socket-status, ghostty +show-config…): every third refresh is plenty.
         if ticks % 3 == 0 {
             Terminals.shared.refreshHealth { [weak self] in self?.fillTerminals() }
@@ -103,13 +114,13 @@ final class LiveStatus: ObservableObject {
         }
         ticks += 1
         fillTerminals()
-        Notifier.shared.authorization { [weak self] s in self?.notifications = s }
-        login = SMAppService.mainApp.status == .enabled
-        artCount = max(0, SpriteLibrary.shared.sprites.count - 1)
+        Notifier.shared.authorization { [weak self] s in self?.set(\.notifications, s) }
+        set(\.login, SMAppService.mainApp.status == .enabled)
+        set(\.artCount, max(0, SpriteLibrary.shared.sprites.count - 1))
         if let t = AppDelegate.shared?.tracker {
-            sessions = t.liveSessionCount
-            mapped = t.mappedCount
-            unmapped = t.unmappedCount
+            set(\.sessions, t.liveSessionCount)
+            set(\.mapped, t.mappedCount)
+            set(\.unmapped, t.unmappedCount)
         }
     }
 

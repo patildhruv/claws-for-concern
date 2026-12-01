@@ -117,6 +117,11 @@ Plain `swiftc`, Swift 5 language mode, macOS 14+. Three binaries: the app (`-par
 
 ## Traps (each cost real time)
 
+- **A SwiftUI window kept after closing keeps updating, and SwiftUI keeps a record of each update.**
+  1.4.0 kept Settings once opened; three panes' `LiveStatus` refreshed every 1.5 s behind the closed
+  window, and the app reached 2.6 GB in 16 days (`heap`: `ObservationTracking` dictionaries). Settings
+  is now released on close, and `LiveStatus` publishes only changes; the self-test checks that closing
+  frees every `LiveStatus`. Check any long-lived app with `footprint -p <pid>` and `heap -s <pid>`.
 - **`claude -p` for recaps**: `--bare` skips hooks but refuses OAuth (API key only), so use
   `--setting-sources project` from an empty folder instead (no user hooks, plugins or CLAUDE.md).
   Without `MAX_THINKING_TOKENS=0` Haiku thinks for ~30 s and 4k tokens; with it ~3 s and ~25 tokens.

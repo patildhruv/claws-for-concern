@@ -114,9 +114,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func openSettings(tab: String? = nil) {
         if settingsWindow == nil {
             settingsWindow = SettingsWindowController()
-            settingsWindow?.onClose = {
-                // Back to a menu bar app: no Dock icon once Settings is closed.
-                DispatchQueue.main.async { NSApp.setActivationPolicy(.accessory) }
+            settingsWindow?.onClose = { [weak self] in
+                DispatchQueue.main.async {
+                    // Back to a menu bar app: no Dock icon once Settings is closed.
+                    NSApp.setActivationPolicy(.accessory)
+                    // And let the window go. Kept, its panes went on refreshing every 1.5 s while closed,
+                    // and SwiftUI kept a record of every refresh: 2.6 GB after 16 days (1.4.0).
+                    self?.settingsWindow = nil
+                }
             }
         }
         // While Settings is open the app is a regular app: Dock icon, ⌘-Tab, menu bar.

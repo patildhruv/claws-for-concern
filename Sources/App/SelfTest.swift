@@ -11,7 +11,36 @@ enum SelfTest {
         if !ok { failures += 1 }
     }
 
+    /// Settings, once closed, is let go with its panes, so their LiveStatus timers stop. 1.4.0 kept it:
+    /// three panes refreshed every 1.5 s behind a closed window, and SwiftUI kept a record of each refresh
+    /// (2.6 GB after 16 days). Offscreen: the window is never shown.
+    private static func settingsReleases() {
+        _ = NSApplication.shared
+        func spin(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        let before = LiveStatus.alive
+        var loaded = 0
+        // A pool of its own, as each pass of the app's run loop has: what AppKit autoreleases goes with it.
+        autoreleasepool {
+            var c: SettingsWindowController? = SettingsWindowController()
+            if let tabs = c?.window?.contentViewController as? NSTabViewController {
+                for i in tabs.tabViewItems.indices {
+                    tabs.selectedTabViewItemIndex = i
+                    tabs.tabViewItems[i].viewController?.view.layoutSubtreeIfNeeded()
+                    spin(0.05)
+                }
+            }
+            loaded = LiveStatus.alive - before
+            c?.window?.close()
+            c = nil
+        }
+        check("settings: every pane with live status loads (\(loaded))", loaded == 3, "\(loaded)")
+        for _ in 0..<10 { autoreleasepool { spin(0.05) } }
+        check("settings: closed and released frees every LiveStatus and its timer", LiveStatus.alive == before,
+              "\(LiveStatus.alive - before) left")
+    }
+
     static func run() -> Int32 {
+        settingsReleases()
         hookTransitions()
         geometry()
         terminals()
